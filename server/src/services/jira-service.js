@@ -336,6 +336,8 @@ export function createJiraService({
       if (!connection) throw new AppError(404, "JIRA_CONNECTION_NOT_FOUND", "Jira connection not found");
       const secret = cipher.decrypt(connection.webhookSecret);
       if (!verifyJiraSignature(rawBody, headers["x-hub-signature"], secret)) {
+        // Header names only (no values) to diagnose which auth scheme Jira used.
+        console.warn("Jira webhook signature rejected", { headers: Object.keys(headers) });
         throw new AppError(401, "JIRA_WEBHOOK_SIGNATURE_INVALID", "Invalid webhook signature");
       }
       let payload;
