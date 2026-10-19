@@ -792,7 +792,13 @@ function TopicDetail({
       {analyzing && <div className="analysis-loading"><Loading label="Looking for themes, possibilities, and next moves…" /></div>}
       {topic.analysis && !analyzing && <AnalysisView analysis={topic.analysis} />}
       <div className="detail-wrap action-wrap">
-        <ActionItemsView topicId={topic.id} currentUser={currentUser} jiraConnection={jiraConnection} />
+        {/* Remount when a new analysis lands so its AI action items are loaded. */}
+        <ActionItemsView
+          key={`${topic.id}:${topic.analysis?.id ?? topic.analysis?.createdAt ?? 'none'}`}
+          topicId={topic.id}
+          currentUser={currentUser}
+          jiraConnection={jiraConnection}
+        />
       </div>
     </main>
   )

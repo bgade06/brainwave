@@ -93,6 +93,7 @@ describe('Brainwave', () => {
   it('adds an idea and renders analysis', async () => {
     const populated = { ...topic, ideas: [{ id: 'idea-1', topicId: topic.id, text: 'A welcome buddy', author: 'Mina', createdAt: topic.createdAt }] }
     const analysis = {
+      id: 'analysis-1',
       topicId: topic.id,
       themes: ['Human connection'],
       suggestions: ['Pair people across teams'],
@@ -107,14 +108,21 @@ describe('Brainwave', () => {
       .mockResolvedValueOnce(await json({ data: populated }))
       .mockResolvedValueOnce(await json({ data: [] }))
       .mockResolvedValueOnce(await json({ data: analysis }))
+      .mockResolvedValueOnce(await json({ data: [{
+        id: 'item-1', topicId: topic.id, text: 'Pilot a buddy program', priority: 'high',
+        status: 'open', provenance: 'ai', createdAt: topic.createdAt,
+      }] }))
 
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: `Open ${topic.title}` }))
     await screen.findByText('A welcome buddy')
     await userEvent.click(screen.getByRole('button', { name: 'Analyze ideas' }))
     expect(await screen.findByText('Human connection')).toBeInTheDocument()
-    expect(screen.getByText('Pilot a buddy program')).toBeInTheDocument()
     expect(fetchMock.mock.calls[5][1]?.body).toBe(JSON.stringify({ regenerate: false }))
+    // The action list reloads so the analysis's AI items appear without a page refresh.
+    expect(await screen.findByText('Suggested by analysis')).toBeInTheDocument()
+    expect(screen.getAllByText('Pilot a buddy program')).toHaveLength(2)
+    expect(String(fetchMock.mock.calls[6][0])).toContain(`/topics/${topic.id}/action-items`)
   })
 
   it('offers direct OAuth login links when signed out', async () => {
