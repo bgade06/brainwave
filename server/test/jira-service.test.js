@@ -7,7 +7,7 @@ const orgId = "507f1f77bcf86cd799439002";
 const userId = "507f1f77bcf86cd799439001";
 const actionId = "507f191e810c19729de860ea";
 
-function harness() {
+function harness(serviceOptions = {}) {
   const cipher = createTokenCipher(Buffer.alloc(32, 4).toString("base64"));
   let state;
   let connection;
@@ -117,6 +117,7 @@ function harness() {
     cipher,
     apiBaseUrl: "https://api.example.com",
     clientUrl: "https://app.example.com",
+    ...serviceOptions,
   });
   return {
     service, provider, repository, cipher,
@@ -132,6 +133,23 @@ describe("Jira integration service", () => {
       "sha256=a4771c39fbe90f317c7824e83ddef3caae9cb3d976c214ace1f2937e133263c9",
       "It's a Secret to Everybody",
     )).toBe(true);
+  });
+
+  it("registers webhooks on the public base URL while OAuth stays on the API URL", async () => {
+    const test = harness({ webhookBaseUrl: "https://tunnel.example.com/" });
+    const started = await test.service.connect(orgId, userId, "cloud-1");
+    expect(new URL(started.url).searchParams.get("redirect_uri"))
+      .toBe("https://api.example.com/integrations/jira/callback");
+    await test.service.callback({
+      state: new URL(started.url).searchParams.get("state"),
+      code: "code",
+      browserNonce: started.browserNonce,
+      organizationId: orgId,
+      userId,
+    });
+    expect(test.provider.registerWebhook).toHaveBeenCalledWith(expect.objectContaining({
+      url: "https://tunnel.example.com/webhooks/jira/connection-1",
+    }));
   });
 
   it("binds one-time OAuth state to the browser and validates site selection", async () => {

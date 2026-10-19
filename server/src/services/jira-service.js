@@ -26,7 +26,7 @@ export function verifyJiraSignature(rawBody, signature, secret) {
 }
 
 export function createJiraService({
-  repository, provider, cipher, apiBaseUrl, clientUrl, preferredCloudId,
+  repository, provider, cipher, apiBaseUrl, webhookBaseUrl = apiBaseUrl, clientUrl, preferredCloudId,
 }) {
   const redirectUri = `${apiBaseUrl.replace(/\/+$/, "")}/integrations/jira/callback`;
   const refreshes = new Map();
@@ -139,7 +139,7 @@ export function createJiraService({
           const webhook = await provider.registerWebhook({
             cloudId: site.id,
             accessToken: tokens.access_token,
-            url: `${apiBaseUrl.replace(/\/+$/, "")}/webhooks/jira/${connection._id ?? connection.id}`,
+            url: `${webhookBaseUrl.replace(/\/+$/, "")}/webhooks/jira/${connection._id ?? connection.id}`,
             secret: webhookSecret,
           });
           if (prior) connection = await repository.upsertConnection(organizationId, input);
