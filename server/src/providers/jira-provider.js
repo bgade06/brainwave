@@ -25,6 +25,13 @@ export class JiraCloudProvider {
       const body = await parseResponse(response);
       if (response.ok) return body;
       if ((response.status === 429 || response.status >= 500) && attempt + 1 < attempts) continue;
+      // Atlassian's reason stays in server logs; the client gets a generic error.
+      console.error("Jira request failed", {
+        method: options.method ?? "GET",
+        url: url.split("?")[0],
+        status: response.status,
+        reason: body.errorMessages ?? body.errors ?? body.error_description ?? body.message,
+      });
       throw new AppError(
         response.status === 401 ? 401 : 502,
         response.status === 401 ? "JIRA_REAUTH_REQUIRED" : "JIRA_PROVIDER_ERROR",
@@ -102,9 +109,16 @@ export class JiraCloudProvider {
     );
   }
 
-  registerWebhook({ cloudId, accessToken, url, secret }) {
-    return this.request(
-      `https://api.atlassian.com/ex/jira/${encodeURIComponent(cloudId)}/rest/webhooks/1.0/webhook`,
+  // OAuth 2.0 (3LO) apps must use Jira's dynamic webhook API, which requires a
+  // JQL filter; scope it to the site's current projects.
+  async registerWebhook({ cloudId, accessToken, url }) {
+    const projects = await this.listProjects({ cloudId, accessToken });
+    const keys = (projects.values ?? []).map(({ key }) => `"${String(key).replaceAll("\"", "")}"`);
+    if (keys.length === 0) {
+      throw new AppError(409, "JIRA_PROJECT_REQUIRED", "Create a Jira project before connecting");
+    }
+    const result = await this.request(
+      `https://api.atlassian.com/ex/jira/${encodeURIComponent(cloudId)}/rest/api/3/webhook`,
       {
         method: "POST",
         headers: {
@@ -113,24 +127,31 @@ export class JiraCloudProvider {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          name: "Brainwave status sync",
           url,
-          events: ["jira:issue_updated"],
-          excludeBody: false,
-          secret,
+          webhooks: [{ events: ["jira:issue_updated"], jqlFilter: `project IN (${keys.join(", ")})` }],
         }),
       },
       1,
     );
+    const [registration] = result.webhookRegistrationResult ?? [];
+    if (!registration?.createdWebhookId) {
+      console.error("Jira webhook registration rejected", { errors: registration?.errors });
+      throw new AppError(502, "JIRA_PROVIDER_ERROR", "Jira request failed");
+    }
+    return { id: String(registration.createdWebhookId) };
   }
 
   unregisterWebhook({ cloudId, accessToken, webhookId }) {
     return this.request(
-      `https://api.atlassian.com/ex/jira/${encodeURIComponent(cloudId)}` +
-        `/rest/webhooks/1.0/webhook/${encodeURIComponent(webhookId)}`,
+      `https://api.atlassian.com/ex/jira/${encodeURIComponent(cloudId)}/rest/api/3/webhook`,
       {
         method: "DELETE",
-        headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          accept: "application/json",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ webhookIds: [Number(webhookId)] }),
       },
       1,
     );

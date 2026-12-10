@@ -86,6 +86,7 @@ export function createApp(overrides = {}) {
       }),
       cipher: tokenCipher,
       apiBaseUrl: config.API_BASE_URL,
+      webhookBaseUrl: config.JIRA_WEBHOOK_BASE_URL,
       clientUrl: config.CLIENT_URL,
       preferredCloudId: config.JIRA_CLOUD_ID,
     });

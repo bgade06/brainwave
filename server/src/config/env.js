@@ -20,6 +20,8 @@ const envSchema = z.object({
   JIRA_CLIENT_ID: z.string().min(1).optional(),
   JIRA_CLIENT_SECRET: z.string().min(1).optional(),
   JIRA_CLOUD_ID: z.string().min(1).optional(),
+  // Public HTTPS origin Jira can reach for webhooks; defaults to API_BASE_URL.
+  JIRA_WEBHOOK_BASE_URL: z.string().url().optional(),
   JIRA_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(10_000),
 });
 

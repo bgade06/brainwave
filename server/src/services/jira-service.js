@@ -26,7 +26,7 @@ export function verifyJiraSignature(rawBody, signature, secret) {
 }
 
 export function createJiraService({
-  repository, provider, cipher, apiBaseUrl, clientUrl, preferredCloudId,
+  repository, provider, cipher, apiBaseUrl, webhookBaseUrl = apiBaseUrl, clientUrl, preferredCloudId,
 }) {
   const redirectUri = `${apiBaseUrl.replace(/\/+$/, "")}/integrations/jira/callback`;
   const refreshes = new Map();
@@ -139,7 +139,7 @@ export function createJiraService({
           const webhook = await provider.registerWebhook({
             cloudId: site.id,
             accessToken: tokens.access_token,
-            url: `${apiBaseUrl.replace(/\/+$/, "")}/webhooks/jira/${connection._id ?? connection.id}`,
+            url: `${webhookBaseUrl.replace(/\/+$/, "")}/webhooks/jira/${connection._id ?? connection.id}`,
             secret: webhookSecret,
           });
           if (prior) connection = await repository.upsertConnection(organizationId, input);
@@ -336,6 +336,8 @@ export function createJiraService({
       if (!connection) throw new AppError(404, "JIRA_CONNECTION_NOT_FOUND", "Jira connection not found");
       const secret = cipher.decrypt(connection.webhookSecret);
       if (!verifyJiraSignature(rawBody, headers["x-hub-signature"], secret)) {
+        // Header names only (no values) to diagnose which auth scheme Jira used.
+        console.warn("Jira webhook signature rejected", { headers: Object.keys(headers) });
         throw new AppError(401, "JIRA_WEBHOOK_SIGNATURE_INVALID", "Invalid webhook signature");
       }
       let payload;
